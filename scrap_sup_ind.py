@@ -10,7 +10,9 @@ import unicodedata
 # --- Configuración ---
 URL = "https://www.superfinanciera.gov.co/publicaciones/10084493/informes-y-cifrascifrasestablecimientos-de-creditoinformacion-periodicamensualindicadores-gerenciales-niif-10084493/"
 GMAIL_USER = "javalber2@gmail.com"
-GMAIL_APP_PASSWORD = os.environ.get("GMAIL_APP_PASSWORD")
+# Google muestra la contraseña de aplicación en grupos de 4; el valor real son
+# 16 caracteres sin espacios. Los quitamos por si el secret se pegó con espacios.
+GMAIL_APP_PASSWORD = (os.environ.get("GMAIL_APP_PASSWORD") or "").replace(" ", "").strip()
 DESTINO = "jflor35@bancodebogota.com.co"
 
 ARCHIVO_MESES = "ultimo_mes.txt"
@@ -121,6 +123,12 @@ def marcar_salida_github(nombre, valor):
 
 
 def enviar_correo(nuevo_mes):
+    if not GMAIL_APP_PASSWORD:
+        raise RuntimeError(
+            "Falta la contraseña de aplicación de Gmail. "
+            "Define el secret GMAIL_APP_PASSWORD en el repositorio."
+        )
+
     asunto = f"Nuevo informe disponible: {nuevo_mes}"
     cuerpo = f"Se ha publicado un nuevo mes en Superfinanciera:\n\n{nuevo_mes}\n\n{URL}"
 
@@ -129,10 +137,18 @@ def enviar_correo(nuevo_mes):
     msg["From"] = GMAIL_USER
     msg["To"] = DESTINO
 
-    with smtplib.SMTP("smtp.gmail.com", 587) as server:
-        server.starttls()
-        server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-        server.sendmail(GMAIL_USER, DESTINO, msg.as_string())
+    try:
+        with smtplib.SMTP("smtp.gmail.com", 587) as server:
+            server.starttls()
+            server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+            server.sendmail(GMAIL_USER, DESTINO, msg.as_string())
+    except smtplib.SMTPAuthenticationError as e:
+        raise RuntimeError(
+            f"Gmail rechazó el login de {GMAIL_USER} (código {e.smtp_code}). "
+            "Genera una NUEVA contraseña de aplicación en "
+            "https://myaccount.google.com/apppasswords (con verificación en 2 pasos "
+            "activada) y actualiza el secret GMAIL_APP_PASSWORD (16 caracteres, sin espacios)."
+        ) from e
 
 
 # --- Lógica principal ---
